@@ -239,6 +239,8 @@ export type MsgContext = Partial<CanonicalInboundText> & {
   OwnerAllowFrom?: Array<string | number>;
   SenderName?: string;
   SenderId?: string;
+  /** Other ids the channel knows for the sender, such as a Signal UUID behind a phone number. */
+  SenderAliases?: string[];
   SenderTimeZone?: string | null;
   SessionCreation?: {
     skillLibrarySelections?: import("../../packages/gateway-protocol/src/schema/skill-library.js").SkillLibrarySelection[];

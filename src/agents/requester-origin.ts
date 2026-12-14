@@ -16,6 +16,8 @@ export type RequesterOrigin = Readonly<{
   groupChannel?: string | null;
   groupSpace?: string | null;
   senderId?: string | null;
+  /** Other ids the channel knows for the sender. Omitted when there are none. */
+  senderAliases?: readonly string[];
   senderName?: string | null;
   senderUsername?: string | null;
   senderE164?: string | null;
@@ -91,6 +93,7 @@ export function captureRequesterOrigin(
     groupChannel: facts.groupChannel,
     groupSpace: facts.groupSpace,
     senderId: facts.senderId,
+    senderAliases: facts.senderAliases?.length ? facts.senderAliases : undefined,
     senderName: facts.senderName,
     senderUsername: facts.senderUsername,
     senderE164: facts.senderE164,
@@ -178,5 +181,13 @@ export function decodeRequesterOrigin(value: unknown): RequesterOrigin | undefin
     return undefined;
   }
   facts.messageThreadId = thread;
+  const aliases = record.senderAliases;
+  if (
+    aliases !== undefined &&
+    !(Array.isArray(aliases) && aliases.every((alias) => typeof alias === "string"))
+  ) {
+    return undefined;
+  }
+  facts.senderAliases = aliases;
   return captureRequesterOrigin({ requesterOrigin: facts });
 }

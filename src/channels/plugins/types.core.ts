@@ -154,6 +154,8 @@ export type ChannelGroupContext = {
   accountId?: string | null;
   senderPolicyMode?: "always" | "never";
   senderId?: string | null;
+  /** Other ids the channel knows for this sender; `toolsBySender` tries them after `senderId`. */
+  senderAliases?: readonly string[];
   senderName?: string | null;
   senderUsername?: string | null;
   senderE164?: string | null;

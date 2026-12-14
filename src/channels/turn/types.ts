@@ -63,6 +63,8 @@ export type NormalizedTurnInput = {
 
 export type SenderFacts = {
   id?: string;
+  /** Other ids the channel knows for this sender; tool policy also matches them. */
+  aliases?: string[];
   name?: string;
   username?: string;
   tag?: string;

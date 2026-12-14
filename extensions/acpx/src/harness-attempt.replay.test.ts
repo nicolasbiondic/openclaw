@@ -140,6 +140,7 @@ async function resumeAfterInterruptedRequest(steps: Step[]) {
   const current = ids.get("current") ?? "";
   const runtime = {
     advertisesHttpMcp: vi.fn(async () => false),
+    advertisesSystemPromptAppend: vi.fn(async () => false),
     getCapabilities: vi.fn(async () => ({ controls: [], steer: true })),
     getStatus: vi.fn(async () => ({
       models: { currentModelId: "test-model" },

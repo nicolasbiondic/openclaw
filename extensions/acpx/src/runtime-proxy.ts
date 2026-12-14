@@ -24,6 +24,7 @@ export type CompleteAcpRuntime = Omit<
     ensureSession(
       input: Parameters<AcpRuntime["ensureSession"]>[0] & {
         onPreflightRelease?: (release: () => Promise<void>) => void;
+        sessionOptions?: { systemPrompt?: { append: string } };
       },
     ): ReturnType<AcpRuntime["ensureSession"]>;
     startTurn(input: AcpRuntimeTurnInput): CompleteAcpRuntimeTurn;
@@ -48,6 +49,7 @@ export type CompleteAcpRuntime = Omit<
       agentId?: string;
     }): ReturnType<UpstreamRuntime["findSession"]>;
     advertisesHttpMcp(input: { handle: AcpRuntimeHandle }): Promise<boolean>;
+    advertisesSystemPromptAppend(input: { handle: AcpRuntimeHandle }): Promise<boolean>;
     shutdown(): Promise<void>;
   };
 
@@ -84,6 +86,9 @@ export function createLazyAcpRuntimeProxy(
     ownerAwareSessions: 1,
     findSession: bind((runtime) => runtime.findSession.bind(runtime)),
     advertisesHttpMcp: bind((runtime) => runtime.advertisesHttpMcp.bind(runtime)),
+    advertisesSystemPromptAppend: bind((runtime) =>
+      runtime.advertisesSystemPromptAppend.bind(runtime),
+    ),
     shutdown: bind((runtime) => runtime.shutdown.bind(runtime)),
     ensureSession: bind((runtime) => runtime.ensureSession.bind(runtime)),
     startTurn(input) {

@@ -1,9 +1,11 @@
 import assert from "node:assert/strict";
-import { constants, DatabaseSync } from "node:sqlite";
+import { constants, DatabaseSync, StatementSync } from "node:sqlite";
 import { zstdCompressSync } from "node:zlib";
 import { afterEach, expect, it, vi } from "vitest";
-import { trackSqliteStatementExecutions } from "../../../test/helpers/sqlite-statement-execution-counter.js";
-import { compareValidSemver } from "../../infra/semver.js";
+import {
+  observeSqliteReadSql,
+  trackSqliteStatementExecutions,
+} from "../../../test/helpers/sqlite-statement-execution-counter.js";
 import * as snapshots from "../../infra/sqlite-transaction.js";
 import {
   closeOpenClawAgentDatabasesAsync,
@@ -123,22 +125,17 @@ it("bounds cleanup discovery across 10,000 clean archives and eventually sweeps 
       );
     }, fixture.options);
     const fixtureDb = fixture.database();
-    const version = fixtureDb.prepare("SELECT sqlite_version() AS version").get()!.version;
-    assert(typeof version === "string");
-    const streamsFilteredPages = (compareValidSemver(version, "3.47.0") ?? -1) >= 0;
     let oversizedByteCountReads = 0;
-    if (streamsFilteredPages) {
-      fixtureDb.function("observe_cold_byte_count", (sessionId, seq, bytes) => {
-        if (sessionId === lastId && seq === 1) {
-          oversizedByteCountReads++;
-        }
-        return bytes;
-      });
-      fixtureDb.exec(`CREATE TEMP VIEW transcript_events AS
-        SELECT session_id, seq, created_at, event_json, event_zstd, navigation_json,
-          observe_cold_byte_count(session_id, seq, event_utf8_bytes) AS event_utf8_bytes
-        FROM main.transcript_events`);
-    }
+    fixtureDb.function("observe_cold_byte_count", (sessionId, seq, bytes) => {
+      if (sessionId === lastId && seq === 1) {
+        oversizedByteCountReads++;
+      }
+      return bytes;
+    });
+    fixtureDb.exec(`CREATE TEMP VIEW transcript_events AS
+      SELECT session_id, seq, created_at, event_json, event_zstd, navigation_json,
+        observe_cold_byte_count(session_id, seq, event_utf8_bytes) AS event_utf8_bytes
+      FROM main.transcript_events`);
     const decode = vi.spyOn(payloads, "readTranscriptPayload");
     const counts: { archives: number; events: number; textBytes: number; blobBytes: number }[] = [];
     const snapshot = snapshots.runSqliteReadSnapshotSync;
@@ -187,8 +184,7 @@ it("bounds cleanup discovery across 10,000 clean archives and eventually sweeps 
       });
       assert(batch.found);
       expect(counts.at(-1)!.archives).toBeLessThanOrEqual(128);
-      const eventLimit = streamsFilteredPages ? counts.at(-1)!.archives + 1 : 65_536;
-      expect(counts.at(-1)!.events).toBeLessThanOrEqual(eventLimit);
+      expect(counts.at(-1)!.events).toBeLessThanOrEqual(counts.at(-1)!.archives + 1);
       expect(decode.mock.calls.length).toBeLessThanOrEqual(65_536);
       discovered.push(...batch.value.cleanupSessionIds);
       cleanupCursor = batch.value.cleanupCursor;
@@ -200,14 +196,12 @@ it("bounds cleanup discovery across 10,000 clean archives and eventually sweeps 
     expect(continuedAfterSeq).toBeGreaterThan(65_536);
     expect(continuedAfterSeq).toBeLessThan(65_537 * 2);
     expect(discovered).toEqual([boundaryId, lastId]);
-    if (streamsFilteredPages) {
-      fixtureDb.exec("DROP VIEW temp.transcript_events");
-      expect(oversizedByteCountReads).toBe(0);
-      expect(counts.reduce((bytes, pass) => bytes + pass.textBytes, 0)).toBeLessThanOrEqual(
-        10_000 * Buffer.byteLength(header) + payloads.MAX_COMPRESSED_EVENT_BYTES,
-      );
-      expect(counts.every((pass) => pass.blobBytes === 0)).toBe(true);
-    }
+    fixtureDb.exec("DROP VIEW temp.transcript_events");
+    expect(oversizedByteCountReads).toBe(0);
+    expect(counts.reduce((bytes, pass) => bytes + pass.textBytes, 0)).toBeLessThanOrEqual(
+      10_000 * Buffer.byteLength(header) + payloads.MAX_COMPRESSED_EVENT_BYTES,
+    );
+    expect(counts.every((pass) => pass.blobBytes === 0)).toBe(true);
     for (let afterSeq = -1; ;) {
       const result = mutateSessionColdTranscriptInWorker(
         {
@@ -231,6 +225,122 @@ it("bounds cleanup discovery across 10,000 clean archives and eventually sweeps 
         .prepare("SELECT event_zstd FROM transcript_events WHERE session_id = ? AND seq = ?")
         .get(lastId, 65_537 * 2)!.event_zstd,
     ).toBeNull();
+  }));
+
+it("finds cleanup behind long payload-free runs through the partial payload index", () =>
+  withFixture(async (fixture) => {
+    const header = '{"type":"session","id":"synthetic","version":3}';
+    const leftover = '{"type":"message","message":{"role":"user","content":"leftover"}}';
+    runOpenClawAgentWriteTransaction(({ db }) => {
+      const navigation = payloads.prepareColdTranscriptPayload(db, leftover).navigation_json;
+      assert(navigation);
+      const event = db.prepare(
+        "INSERT INTO transcript_events(session_id,seq,event_json,event_utf8_bytes,navigation_json,created_at) VALUES(?,?,?,?,?,1)",
+      );
+      for (const [id, last] of [
+        ["cold-a", 70_001],
+        ["cold-b", 10],
+      ] as const) {
+        db.prepare(
+          "INSERT INTO session_windows(session_id,session_key,created_at,updated_at) VALUES(?,?,1,1)",
+        ).run(id, fixture.scope.sessionKey);
+        db.prepare(
+          "INSERT INTO session_transcript_cold_archives(session_id,generation,archive_name,archive_sha256,event_count,raw_bytes,archive_bytes,last_seq,archived_at,storage) VALUES(?,'generation',?,?,1,1,1,0,1,'file')",
+        ).run(id, `${id}.jsonl.zst`, id.at(-1)!.repeat(64));
+        event.run(id, 0, header, null, null);
+        for (let seq = 1; seq < last; seq++) {
+          event.run(id, seq, null, 80, navigation);
+        }
+        event.run(id, last, id === "cold-a" ? leftover : null, 80, navigation);
+      }
+    }, fixture.options);
+    const database = fixture.database();
+    const plans: { payload: string[][]; bound: string[][] } = { payload: [], bound: [] };
+    const observation = observeSqliteReadSql(StatementSync.prototype, (sql, args) => {
+      if (sql.startsWith("EXPLAIN") || !sql.startsWith('select "seq"')) {
+        return;
+      }
+      if (!sql.includes('from "transcript_events"')) {
+        return;
+      }
+      const details = database
+        .prepare(`EXPLAIN QUERY PLAN ${sql}`)
+        .all(...(args as never[]))
+        .map((row) => String(row.detail));
+      if (sql.includes('"event_json" is not null')) {
+        plans.payload.push(details);
+      } else if (sql.includes(" offset ")) {
+        plans.bound.push(details);
+      }
+    });
+    const select = (cleanupCursor?: SessionColdCleanupCursor) => {
+      const batch = selectSessionColdBatch({
+        databaseOptions: fixture.options,
+        admissionIdentities: [],
+        liveSessionKeys: [],
+        cooledSessionIds: [],
+        beforeMs: 0,
+        maxTranscripts: 128,
+        maxBytes: 4096,
+        cleanupCursor,
+      });
+      assert(batch.found);
+      return {
+        cleanupSessionIds: batch.value.cleanupSessionIds,
+        cleanupCursor: batch.value.cleanupCursor,
+      };
+    };
+    const mutate = (sql: string) =>
+      runOpenClawAgentWriteTransaction(({ db }) => db.exec(sql), fixture.options);
+    try {
+      const first = select();
+      expect(first).toEqual({
+        cleanupSessionIds: [],
+        cleanupCursor: { sessionId: "cold-a", afterSeq: 65_535 },
+      });
+      expect(select(first.cleanupCursor)).toEqual({
+        cleanupSessionIds: ["cold-a"],
+        cleanupCursor: undefined,
+      });
+      mutate(`UPDATE transcript_events SET event_json = NULL
+        WHERE session_id = 'cold-a' AND seq = 70001;
+        UPDATE transcript_events SET event_json = '${leftover}'
+        WHERE session_id = 'cold-a' AND seq = 100;`);
+      expect(select(first.cleanupCursor)).toEqual({
+        cleanupSessionIds: [],
+        cleanupCursor: undefined,
+      });
+      expect(select()).toEqual({ cleanupSessionIds: ["cold-a"], cleanupCursor: undefined });
+      mutate(`DELETE FROM transcript_events WHERE session_id = 'cold-a' AND seq <= 100;
+        UPDATE transcript_events SET event_json = '${leftover}'
+        WHERE session_id = 'cold-a' AND seq = 65700;`);
+      const resumed = select();
+      expect(resumed).toEqual({
+        cleanupSessionIds: [],
+        cleanupCursor: { sessionId: "cold-a", afterSeq: 65_636 },
+      });
+      expect(select(resumed.cleanupCursor)).toEqual({
+        cleanupSessionIds: ["cold-a"],
+        cleanupCursor: undefined,
+      });
+      mutate("DELETE FROM session_transcript_cold_archives WHERE session_id = 'cold-a'");
+      expect(select(first.cleanupCursor)).toEqual({
+        cleanupSessionIds: [],
+        cleanupCursor: undefined,
+      });
+    } finally {
+      observation.restore();
+    }
+    expect(plans.payload.length).toBeGreaterThan(0);
+    expect(plans.bound.length).toBeGreaterThan(0);
+    for (const details of plans.payload) {
+      expect(details).toContainEqual(
+        expect.stringContaining("USING INDEX idx_agent_transcript_events_payload"),
+      );
+    }
+    for (const details of plans.bound) {
+      expect(details).toContainEqual(expect.stringContaining("USING COVERING INDEX"));
+    }
   }));
 
 it("bounds navigation cleanup while preserving every untouched event", () =>

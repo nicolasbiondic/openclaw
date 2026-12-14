@@ -71,6 +71,10 @@ import {
   AGENT_TRAJECTORY_STORAGE_POSTGRES_MIGRATION_SQL,
   withLegacyAgentPostgresTrajectoryStorage,
 } from "./openclaw-agent-trajectory-storage-migration.js";
+import {
+  agentTranscriptPayloadIndexPostgresMigration,
+  withoutAgentPostgresTranscriptPayloadIndex,
+} from "./openclaw-agent-transcript-payload-index-schema.js";
 import { AGENT_VECTOR_DECODER_POSTGRES_SQL } from "./openclaw-agent-vector-decoder-migration.js";
 import { AGENT_VECTOR_SEARCH_POSTGRES_SQL } from "./openclaw-agent-vector-search-migration.js";
 import {
@@ -82,6 +86,7 @@ import {
   AGENT_SEARCH_CASE_SCHEMA_VERSION,
   AGENT_STRICT_READER_FLOOR,
   AGENT_TRAJECTORY_ARCHIVE_SCHEMA_VERSION,
+  AGENT_TRANSCRIPT_PAYLOAD_INDEX_SCHEMA_VERSION,
   AGENT_TRANSCRIPT_SEARCH_OVERFLOW_SCHEMA_VERSION,
 } from "./openclaw-schema-versions.js";
 
@@ -92,7 +97,8 @@ export function withoutAgentPostgresArchiveUndo(schema: string): string {
 export function createAgentPostgresMigrations(
   agentPostgresSql: string,
 ): StoreSchema["postgresMigrations"] {
-  const agentPostgresV47Sql = withoutAgentPostgresTrajectoryArchive(agentPostgresSql);
+  const agentPostgresV48Sql = withoutAgentPostgresTranscriptPayloadIndex(agentPostgresSql);
+  const agentPostgresV47Sql = withoutAgentPostgresTrajectoryArchive(agentPostgresV48Sql);
   const transcriptTriggerSchema = {
     postgres: agentPostgresV47Sql,
     postgresVectorDecoderVersion: 2,
@@ -455,11 +461,30 @@ export function createAgentPostgresMigrations(
       fromSchema: { ...transcriptTriggerSchema, postgresTextSearchVersion: 3 },
       schema: {
         ...transcriptTriggerSchema,
+        postgres: agentPostgresV48Sql,
+        postgresTextSearchVersion: 3,
+      },
+      sql: `${agentTrajectoryArchivePostgresMigration(agentPostgresV48Sql)}
+        UPDATE schema_meta SET schema_version = ${AGENT_TRAJECTORY_ARCHIVE_SCHEMA_VERSION},
+          app_version = '${VERSION.replaceAll("'", "''")}',
+          updated_at = CAST(EXTRACT(EPOCH FROM CURRENT_TIMESTAMP) * 1000 AS bigint)
+        WHERE meta_key = 'primary';`,
+    },
+    {
+      version: AGENT_TRANSCRIPT_PAYLOAD_INDEX_SCHEMA_VERSION,
+      minReader: AGENT_STRICT_READER_FLOOR,
+      fromSchema: {
+        ...transcriptTriggerSchema,
+        postgres: agentPostgresV48Sql,
+        postgresTextSearchVersion: 3,
+      },
+      schema: {
+        ...transcriptTriggerSchema,
         postgres: agentPostgresSql,
         postgresTextSearchVersion: 3,
       },
-      sql: `${agentTrajectoryArchivePostgresMigration(agentPostgresSql)}
-        UPDATE schema_meta SET schema_version = ${AGENT_TRAJECTORY_ARCHIVE_SCHEMA_VERSION},
+      sql: `${agentTranscriptPayloadIndexPostgresMigration(agentPostgresSql)}
+        UPDATE schema_meta SET schema_version = ${AGENT_TRANSCRIPT_PAYLOAD_INDEX_SCHEMA_VERSION},
           app_version = '${VERSION.replaceAll("'", "''")}',
           updated_at = CAST(EXTRACT(EPOCH FROM CURRENT_TIMESTAMP) * 1000 AS bigint)
         WHERE meta_key = 'primary';`,

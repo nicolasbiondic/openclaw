@@ -25,6 +25,7 @@ import {
 } from "./openclaw-agent-db-engine.js";
 import { withoutAgentPostgresMemberAccess } from "./openclaw-agent-member-access-schema.js";
 import { withoutAgentPostgresTrajectoryArchive } from "./openclaw-agent-trajectory-archive-schema.js";
+import { withoutAgentPostgresTranscriptPayloadIndex } from "./openclaw-agent-transcript-payload-index-schema.js";
 import { agentReaderFloor } from "./openclaw-schema-versions.js";
 
 const configured = getEnvironmentData("openclaw.test.workboard.connection");
@@ -621,7 +622,9 @@ it.skipIf(!connection)(
         ...agentEngineSchema,
         version: 44,
         postgres: withoutAgentPostgresMemberAccess(
-          withoutAgentPostgresTrajectoryArchive(agentEngineSchema.postgres),
+          withoutAgentPostgresTrajectoryArchive(
+            withoutAgentPostgresTranscriptPayloadIndex(agentEngineSchema.postgres),
+          ),
         ),
         postgresMigrations: [],
       };

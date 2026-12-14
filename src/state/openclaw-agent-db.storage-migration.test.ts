@@ -607,6 +607,78 @@ it.each([45, 47])(
   },
 );
 
+it.each([45, 48])(
+  "indexes existing transcript payloads while migrating schema %i without rewriting rows",
+  async (previous) => {
+    await withOpenClawTestState({ scenario: "minimal" }, async ({ path, env }) => {
+      const pathname = path("transcript-payload-index-upgrade.sqlite");
+      using db = new DatabaseSync(pathname);
+      db.exec(getOpenClawAgentMigrationSchema(previous));
+      seedVersion(db, previous);
+      const index = () =>
+        db
+          .prepare("SELECT sql FROM sqlite_schema WHERE type = 'index' AND name = ?")
+          .all("idx_agent_transcript_events_payload");
+      expect(index()).toEqual([]);
+      db.exec(
+        "INSERT INTO session_nodes(session_key, current_session_id, entry_json, updated_at) VALUES ('agent:main:cold', 'cold', '{}', 2)",
+      );
+      db.exec(
+        "INSERT INTO session_windows(session_id, session_key, created_at, updated_at) VALUES ('cold', 'agent:main:cold', 1, 2)",
+      );
+      const navigation = JSON.stringify({
+        version: 1,
+        report: { kind: "ignored" },
+        navigation: {},
+        reset: {},
+        model: {},
+        modelBytes: 0,
+        modelWithoutCheckpointBytes: 0,
+        withoutCustomDataBytes: 0,
+      });
+      const insert = db.prepare(
+        "INSERT INTO transcript_events(session_id, seq, event_json, event_utf8_bytes, navigation_json, created_at) VALUES ('cold', ?, ?, ?, ?, 2)",
+      );
+      insert.run(0, '{"type":"session","id":"cold"}', null, null);
+      for (let seq = 1; seq <= 64; seq++) {
+        insert.run(seq, null, 80, navigation);
+      }
+      insert.run(65, '{"type":"message"}', null, navigation);
+      const events = () => select(db, "transcript_events", "*", "session_id, seq");
+      const before = events();
+      const migrate = () =>
+        withAgentDatabaseMaintenanceLease({ env }, async () => {
+          runSqliteIntegrityOperationSync(
+            ensureOpenClawAgentDatabaseSchemaSteps(db, {
+              agentId: "main",
+              path: pathname,
+              env,
+              versionMigrationOnly: true,
+            }),
+          );
+        });
+      await migrate();
+      expectVersion(db, OPENCLAW_AGENT_SCHEMA_VERSION);
+      expect(events()).toEqual(before);
+      expect(index()).toEqual([
+        {
+          sql: "CREATE INDEX idx_agent_transcript_events_payload\n  ON transcript_events(session_id, seq)\n  WHERE event_json IS NOT NULL OR event_zstd IS NOT NULL",
+        },
+      ]);
+      expect(
+        readRows(
+          db,
+          "SELECT seq FROM transcript_events INDEXED BY idx_agent_transcript_events_payload WHERE session_id = 'cold' AND (event_json IS NOT NULL OR event_zstd IS NOT NULL) ORDER BY seq",
+        ),
+      ).toEqual([{ seq: 0 }, { seq: 65 }]);
+      await migrate();
+      expectVersion(db, OPENCLAW_AGENT_SCHEMA_VERSION);
+      expect(index()).toHaveLength(1);
+      expect(events()).toEqual(before);
+    });
+  },
+);
+
 it("finishes a version-only v46 upgrade without scanning unchanged session tables", async () => {
   await withOpenClawTestState({ scenario: "minimal" }, async ({ path, env }) => {
     const pathname = path("version-only.sqlite");

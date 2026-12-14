@@ -496,6 +496,10 @@ CREATE TABLE IF NOT EXISTS transcript_events (
   )
 ) STRICT;
 
+CREATE INDEX IF NOT EXISTS idx_agent_transcript_events_payload
+  ON transcript_events(session_id, seq)
+  WHERE event_json IS NOT NULL OR event_zstd IS NOT NULL;
+
 CREATE TABLE IF NOT EXISTS session_transcript_archives (
   session_id TEXT NOT NULL,
   generation TEXT NOT NULL,

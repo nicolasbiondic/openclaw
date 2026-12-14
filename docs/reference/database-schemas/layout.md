@@ -290,7 +290,10 @@ children keep the original single-file representation.
 
 Interrupted file-archive cleanup is discovered incrementally: each maintenance
 pass examines at most 128 archive records and 65,536 transcript rows, resuming by
-session ID and event sequence. Discovery wraps after the final archive; restarting
+session ID and event sequence. Schema 49 adds a partial `transcript_events` index
+over rows that still hold a payload: discovery reads candidates through it and
+bounds the row budget with the primary key, so rows that keep only navigation are
+never loaded. Discovery wraps after the final archive; restarting
 the process resets its position. Newly archived transcripts are cleaned immediately.
 Cleanup still commits in batches of at most 256 rows and yields between batches.
 After one uninterrupted pass over every file archive finds nothing to clean,

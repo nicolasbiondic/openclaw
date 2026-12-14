@@ -65,6 +65,7 @@ import {
 } from "../../state/openclaw-agent-tool-usage-schema.js";
 import { withoutAgentPostgresTrajectoryArchive } from "../../state/openclaw-agent-trajectory-archive-schema.js";
 import { withLegacyAgentPostgresTrajectoryStorage } from "../../state/openclaw-agent-trajectory-storage-migration.js";
+import { withoutAgentPostgresTranscriptPayloadIndex } from "../../state/openclaw-agent-transcript-payload-index-schema.js";
 import { withLegacyAgentPostgresWriteLayout } from "../../state/openclaw-agent-write-layout-migration.js";
 import {
   AGENT_ARCHIVE_UNDO_SCHEMA_VERSION,
@@ -243,9 +244,9 @@ export async function loadAgentPortDescriptor(
     }
     if (
       backup ||
-      OPENCLAW_AGENT_SCHEMA_VERSION !== 48 ||
+      OPENCLAW_AGENT_SCHEMA_VERSION !== 49 ||
       ![
-        27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47,
+        27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48,
       ].includes(sourceVersion)
     ) {
       throw new DatabasePortDataError(
@@ -569,7 +570,9 @@ export async function loadAgentPortDescriptor(
   const withoutLegacyColdArchive = (sql: string) =>
     legacyColdArchive ? withoutAgentPostgresColdArchiveChunks(sql) : sql;
   const withoutLaterSchema = (sql: string) => {
-    const archive = withoutAgentPostgresTrajectoryArchive(sql);
+    const archive = withoutAgentPostgresTrajectoryArchive(
+      withoutAgentPostgresTranscriptPayloadIndex(sql),
+    );
     const nodes = legacyArchiveUndo ? withoutAgentPostgresArchiveUndo(archive) : archive;
     const members = legacyMemberAccess ? withoutAgentPostgresMemberAccess(nodes) : nodes;
     const pendingInputs = legacyPendingEndings
@@ -636,25 +639,27 @@ export async function loadAgentPortDescriptor(
     ),
     postData: withoutLaterSchema(withoutLegacyColdArchive(postData)),
     expectedCatalog: catalog.map((fact) =>
-      legacyCreation &&
-      fact.kind === "indexes" &&
-      ["session_input_completions", "conversation_deliveries"].includes(fact.table)
+      fact.kind === "indexes" && fact.table === "transcript_events"
         ? { table: fact.table, kind: fact.kind, value: Number(fact.value) - 1 }
-        : sourceVersion < 36 && fact.kind === "indexes" && fact.table === "memory_index_sources"
-          ? {
-              table: fact.table,
-              kind: fact.kind,
-              value: Number(fact.value) - MEMORY_PATH_POSTGRES_INDEXES.length,
-            }
-          : sourceVersion < 29 &&
-              fact.kind === "indexes" &&
-              (fact.table === "session_nodes" || fact.table === "session_reactions")
-            ? { table: fact.table, kind: fact.kind, value: Number(fact.value) + 1 }
-            : sourceVersion < 28 &&
-                fact.table === "transcript_event_identities" &&
-                fact.kind === "indexes"
-              ? { table: fact.table, kind: fact.kind, value: 5 }
-              : fact,
+        : legacyCreation &&
+            fact.kind === "indexes" &&
+            ["session_input_completions", "conversation_deliveries"].includes(fact.table)
+          ? { table: fact.table, kind: fact.kind, value: Number(fact.value) - 1 }
+          : sourceVersion < 36 && fact.kind === "indexes" && fact.table === "memory_index_sources"
+            ? {
+                table: fact.table,
+                kind: fact.kind,
+                value: Number(fact.value) - MEMORY_PATH_POSTGRES_INDEXES.length,
+              }
+            : sourceVersion < 29 &&
+                fact.kind === "indexes" &&
+                (fact.table === "session_nodes" || fact.table === "session_reactions")
+              ? { table: fact.table, kind: fact.kind, value: Number(fact.value) + 1 }
+              : sourceVersion < 28 &&
+                  fact.table === "transcript_event_identities" &&
+                  fact.kind === "indexes"
+                ? { table: fact.table, kind: fact.kind, value: 5 }
+                : fact,
     ),
     inspectSqliteSource: undefined,
     migrateSqliteSource: undefined,

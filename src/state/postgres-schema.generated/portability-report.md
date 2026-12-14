@@ -23,7 +23,7 @@
 | state    | internalTable |     1 |          0 |        1 |
 | agent    | table         |    51 |         51 |        0 |
 | agent    | column        |   461 |        425 |       36 |
-| agent    | index         |   113 |        109 |        4 |
+| agent    | index         |   114 |        110 |        4 |
 | agent    | foreignKey    |    31 |         31 |        0 |
 | agent    | check         |    78 |         78 |        0 |
 | agent    | trigger       |     8 |          4 |        4 |

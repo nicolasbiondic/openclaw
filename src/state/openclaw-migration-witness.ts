@@ -39,7 +39,10 @@ import {
   witnessIdentifierSchema as identifier,
   witnessSchema,
 } from "./openclaw-migration-witness.schema.js";
-import { AGENT_TRAJECTORY_ARCHIVE_SCHEMA_VERSION } from "./openclaw-schema-versions.js";
+import {
+  AGENT_TRAJECTORY_ARCHIVE_SCHEMA_VERSION,
+  AGENT_TRANSCRIPT_PAYLOAD_INDEX_SCHEMA_VERSION,
+} from "./openclaw-schema-versions.js";
 import { OPENCLAW_STATE_SCHEMA_VERSION } from "./openclaw-state-db-contract.js";
 import { assertCurrentStateRuntimeSchema } from "./openclaw-state-db-fast-path.js";
 import { readStateSchemaContentVersion } from "./openclaw-state-db-schema-version.js";
@@ -518,6 +521,8 @@ export function captureOpenClawMigrationWitness(
                   "session_input_completions.idx_agent_session_input_completions_session_key" ||
                   indexKey ===
                     "conversation_deliveries.idx_agent_conversation_deliveries_source_session")) ||
+              (schemaVersion >= AGENT_TRANSCRIPT_PAYLOAD_INDEX_SCHEMA_VERSION &&
+                indexKey === "transcript_events.idx_agent_transcript_events_payload") ||
               (schemaVersion < AGENT_INDEX_RETIREMENT_SCHEMA_VERSION &&
                 (indexKey === "session_nodes.idx_agent_session_nodes_last_interaction_at" ||
                   indexKey === "session_reactions.idx_agent_session_reactions_message")) ||

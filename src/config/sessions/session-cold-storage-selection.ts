@@ -6,7 +6,6 @@ import {
   sqliteStringSet,
 } from "../../infra/kysely-sync.js";
 import { isPostgresSqlConnection } from "../../infra/sql-connection.js";
-import { supportsSqliteSubqueryOrderReuse } from "../../infra/sqlite-native-runtime.js";
 import { runSqliteReadSnapshotSync } from "../../infra/sqlite-transaction.js";
 import type { OpenClawAgentDatabase } from "../../state/openclaw-agent-db-contract.js";
 import { withOpenClawAgentDatabaseReadOnly } from "../../state/openclaw-agent-db-readonly.js";
@@ -278,8 +277,7 @@ function selectSessionColdCleanupSessions(
   cursor?: SessionColdCleanupCursor,
 ): { cleanupSessionIds: string[]; cleanupCursor?: SessionColdCleanupCursor } {
   const db = getNodeSqliteKysely<DB>(database.db);
-  const filterCleanupPage =
-    !isPostgresSqlConnection(database.db) && supportsSqliteSubqueryOrderReuse();
+  const sqlite = !isPostgresSqlConnection(database.db);
   const pending: string[] = [];
   let remainingRows = 65_536;
   let cleanupCursor: SessionColdCleanupCursor | undefined;
@@ -327,21 +325,30 @@ function selectSessionColdCleanupSessions(
         .selectFrom("transcript_events")
         .where("session_id", "=", cold.session_id)
         .where("seq", ">", cursor?.sessionId === cold.session_id ? (cursor.afterSeq ?? -1) : -1)
-        .orderBy("seq")
-        .limit(remainingRows);
-      const page = events.select("seq");
-      const rows = filterCleanupPage
+        .orderBy("seq");
+      const page = events.limit(remainingRows);
+      const bound = sqlite
+        ? executeSqliteQuerySync(
+            database.db,
+            events
+              .select("seq")
+              .limit(1)
+              .offset(remainingRows - 1),
+          ).rows[0]?.seq
+        : undefined;
+      const payloads = events.where((eb) =>
+        eb.or([eb("event_json", "is not", null), eb("event_zstd", "is not", null)]),
+      );
+      const rows = sqlite
         ? iterateSqliteQuerySync(
             database.db,
-            db
-              .selectFrom(page.select(projectColdCleanupCandidate).as("page"))
-              .selectAll()
-              .where("candidate", "is not", null)
-              .orderBy("seq"),
+            (bound === undefined ? payloads : payloads.where("seq", "<=", bound))
+              .select("seq")
+              .select(projectColdCleanupCandidate),
           )
         : iterateSqliteQuerySync(
             database.db,
-            events
+            page
               .select(["seq", "event_json", "event_zstd", "event_utf8_bytes"])
               .select((eb) => eb("navigation_json", "is not", null).as("hasNavigation")),
           );
@@ -371,9 +378,9 @@ function selectSessionColdCleanupSessions(
           break;
         }
       }
-      if (filterCleanupPage) {
+      if (sqlite) {
         const through = needsCleanup ? cleanupCursor.afterSeq : undefined;
-        const scanned = (through === undefined ? events : events.where("seq", "<=", through))
+        const scanned = (through === undefined ? page : page.where("seq", "<=", through))
           .select("seq")
           .as("scanned");
         const span = executeSqliteQuerySync(

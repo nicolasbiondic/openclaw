@@ -125,12 +125,11 @@ describe("generated SQLite schema catalogs", () => {
 
   it("keeps the pre-cleanup agent catalog readable after a build swap", () => {
     const hash = "c4271ef24258ea0af60ecb090554a6f2c58b3ac00ae648e0a7273f9ba080341e";
-    const current = readGeneratedSqliteFingerprint(OPENCLAW_AGENT_SCHEMA_SQL);
-    expect(current).toBeDefined();
-    expect(readSqliteAgentFingerprint(hash)?.fingerprint).toBe(current?.fingerprint);
-    expect(readSqliteAgentCatalog(hash)).toEqual(
-      readGeneratedSqliteCatalog(OPENCLAW_AGENT_SCHEMA_SQL),
-    );
+    const schema = getOpenClawAgentMigrationSchema(48);
+    const retained = readGeneratedSqliteFingerprint(schema);
+    expect(retained).toBeDefined();
+    expect(readSqliteAgentFingerprint(hash)?.fingerprint).toBe(retained?.fingerprint);
+    expect(readSqliteAgentCatalog(hash)).toEqual(readGeneratedSqliteCatalog(schema));
   });
 
   it("keeps predecessor schemas free of objects introduced after their version", () => {

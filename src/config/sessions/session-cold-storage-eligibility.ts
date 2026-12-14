@@ -15,10 +15,11 @@ export function readSessionColdNodeProtection(
   liveSessionKeys: ReadonlySet<string>,
   sessionIds?: readonly string[],
   assertCurrent?: () => void,
+  previousPage?: { protectedIds: Set<string>; busyKeys: Set<string> },
 ) {
   const db = getNodeSqliteKysely<DB>(database.db);
-  const protectedIds = new Set<string>();
-  const busyKeys = new Set(liveSessionKeys);
+  const protectedIds = previousPage?.protectedIds ?? new Set<string>();
+  const busyKeys = previousPage?.busyKeys ?? new Set(liveSessionKeys);
   for (const row of iterateSqliteQuerySync(
     database.db,
     db
@@ -32,9 +33,8 @@ export function readSessionColdNodeProtection(
         "entry_json",
       ])
       .$if(sessionIds !== undefined, (query) =>
-        query.where((eb) =>
-          eb.or([
-            eb("has_optional_references", "=", 1),
+        query.where((eb) => {
+          const owners = eb.or([
             eb("current_session_id", "in", sqliteStringSet(sessionIds!)),
             eb(
               "session_key",
@@ -44,8 +44,11 @@ export function readSessionColdNodeProtection(
                 .select("session_key")
                 .where("session_id", "in", sqliteStringSet(sessionIds!)),
             ),
-          ]),
-        ),
+          ]);
+          return !previousPage
+            ? eb.or([eb("has_optional_references", "=", 1), owners])
+            : eb.and([eb("has_optional_references", "!=", 1), owners]);
+        }),
       ),
   )) {
     assertCurrent?.();

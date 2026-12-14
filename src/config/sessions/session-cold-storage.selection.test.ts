@@ -247,16 +247,19 @@ it("propagates selection failure without a mutation or synchronous fallback", as
   expectHistoryUnchanged();
 });
 
-function selectSingleColdWindow() {
-  const selected = selectSessionColdBatch({
-    databaseOptions: fixture.options,
-    admissionIdentities: [],
-    liveSessionKeys: [],
-    cooledSessionIds: [],
-    beforeMs: 100,
-    maxTranscripts: 1,
-    maxBytes: 64 * 1024 * 1024,
-  });
+function selectSingleColdWindow(assertCurrent?: () => void) {
+  const selected = selectSessionColdBatch(
+    {
+      databaseOptions: fixture.options,
+      admissionIdentities: [],
+      liveSessionKeys: [],
+      cooledSessionIds: [],
+      beforeMs: 100,
+      maxTranscripts: 1,
+      maxBytes: 64 * 1024 * 1024,
+    },
+    assertCurrent,
+  );
   return selected.found && selected.value.plans.map((plan) => plan.sessionId);
 }
 
@@ -273,7 +276,48 @@ it("fills an archive slot past an older window protected by another session", ()
     updatedAt: 1,
     previousSessionId: historicalId,
   });
-  expect(selectSingleColdWindow()).toEqual([currentId]);
+  replaceSessionEntrySync(
+    { ...fixture.scope, sessionKey: "agent:main:eventless" },
+    { sessionId: "eventless", updatedAt: 1 },
+  );
+  const checkProtection = vi.fn();
+  expect(selectSingleColdWindow(checkProtection)).toEqual([currentId]);
+  expect(checkProtection).toHaveBeenCalledTimes(2);
+});
+
+it("carries incoming references past a full page of busy windows with tied timestamps", () => {
+  const busyKey = "agent:main:busy";
+  const reference = {
+    ...fixture.scope,
+    sessionKey: "agent:main:reference",
+    sessionId: "reference",
+  };
+  replaceSessionEntrySync(reference, {
+    sessionId: reference.sessionId,
+    updatedAt: 1,
+    previousSessionId: historicalId,
+  });
+  setTranscriptActivity(fixture.options, currentId, 1);
+  const database = fixture.database();
+  database
+    .prepare(
+      "INSERT INTO session_nodes (session_key,current_session_id,entry_json,updated_at) VALUES (?, 'busy', ?, 1)",
+    )
+    .run(busyKey, JSON.stringify({ sessionId: "busy", updatedAt: 1, resumeAfterRestart: {} }));
+  const window = database.prepare(
+    "INSERT INTO session_windows (session_id,session_key,created_at,updated_at,transcript_updated_at) VALUES (?, ?, 1, 1, 1)",
+  );
+  const event = database.prepare(
+    "INSERT INTO transcript_events (session_id,seq,event_json,event_utf8_bytes,created_at) VALUES (?, 0, '{}', 2, 1)",
+  );
+  for (let index = 0; index < 128; index++) {
+    const id = `blocked-${index}`;
+    window.run(id, busyKey);
+    event.run(id);
+  }
+  const checkProtection = vi.fn();
+  expect(selectSingleColdWindow(checkProtection)).toEqual([currentId]);
+  expect(checkProtection).toHaveBeenCalledTimes(3);
 });
 
 it("fills a batch past a recently touched window without returning the recent history", () => {

@@ -1,0 +1,38 @@
+Three failed reviews on 2026.12.21 with trace lines added. Times are UTC, 2026-12-27.
+Condensed from the Gateway output: only the agent whose review failed, without stack traces.
+
+1. Agent a01, round 2
+
+12:42:27.648  check oslau2 starts
+12:42:27.649  check oslau2 ends
+12:42:27.673  check r4kce0 starts
+12:42:27.674  check r4kce0 ends
+12:42:27.675  check dciy8g starts
+12:42:27.681  trajectory.log.retire commits: database-wide write counter 34 -> 35
+12:42:27.688  check refused: database-wide counter 34 -> 35, this chat's two counters 3 and 16 -> 3 and 16
+12:42:27.689  check dciy8g ends
+12:42:27.768  embedded run agent end: isError=true
+12:42:27.804  automation review of job 11c45172-19ad-430d-9853-871596f40e01 failed: Error: This agent run is no longer active. Start a new turn to retry.
+
+2. Agent a01, round 3
+
+12:54:14.960  check oy70ck starts
+12:54:14.962  check oy70ck ends
+12:54:14.982  check j5c0wo starts
+12:54:14.982  check j5c0wo ends
+12:54:14.984  check 9rt0ca starts
+12:54:14.989  trajectory.log.retire commits: database-wide write counter 38 -> 39
+12:54:14.993  check refused: database-wide counter 38 -> 39, this chat's two counters 3 and 16 -> 3 and 16
+12:54:14.994  check 9rt0ca ends
+12:54:15.055  embedded run agent end: isError=true
+12:54:15.093  automation review of job 11c45172-19ad-430d-9853-871596f40e01 failed: Error: This agent run is no longer active. Start a new turn to retry.
+
+3. Agent a04, round 3
+
+12:54:52.034  trajectory.log.retire commits: database-wide write counter 7 -> 8
+12:54:52.104  check hru7le starts
+12:54:52.105  check hru7le ends
+12:54:52.132  check u0auxg starts
+12:54:52.132  trajectory.log.retire commits: database-wide write counter 8 -> 9
+12:54:52.132  check refused: database-wide counter 8 -> 9, this chat's two counters 3 and 16 -> 3 and 16
+12:54:52.142  automation review of job f2bea6a7-4916-4dcf-a500-06b7213021f0 failed: Error: This agent run is no longer active. Start a new turn to retry.

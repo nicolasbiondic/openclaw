@@ -1,0 +1,65 @@
+main, round 1, a01
+  2026-12-27T11:09:55.355+00:00 [cron-review] automation review of job 11c45172-19ad-430d-9853-871596f40e01 failed
+
+main, round 4, a01
+  2026-12-27T11:26:56.875+00:00 [cron-review] automation review of job 11c45172-19ad-430d-9853-871596f40e01 failed
+
+main, round 6, a01
+  2026-12-27T11:34:20.131+00:00 [cron-review] automation review of job 11c45172-19ad-430d-9853-871596f40e01 failed
+
+main, round 7, a01
+  2026-12-27T11:38:14.322+00:00 [cron-review] automation review of job 11c45172-19ad-430d-9853-871596f40e01 failed
+
+main, round 7, a02
+  2026-12-27T11:38:21.950+00:00 [cron-review] automation review of job 2a4727e7-88b8-4fa7-b6f9-2f129cc1161a failed
+
+main, round 13, a01
+  2026-12-27T12:01:05.063+00:00 [cron-review] automation review of job 11c45172-19ad-430d-9853-871596f40e01 failed
+
+main, round 15, a02
+  2026-12-27T12:08:32.615+00:00 [cron-review] automation review of job 2a4727e7-88b8-4fa7-b6f9-2f129cc1161a failed
+
+main, round 16, a01
+  2026-12-27T12:12:00.224+00:00 [cron-review] automation review of job 11c45172-19ad-430d-9853-871596f40e01 failed
+
+main, round 17, a01
+  2026-12-27T12:15:49.453+00:00 [cron-review] automation review of job 11c45172-19ad-430d-9853-871596f40e01 failed
+
+main, round 18, a01
+  2026-12-27T12:19:35.759+00:00 [cron-review] automation review of job 11c45172-19ad-430d-9853-871596f40e01 failed
+
+main + log change, round 5, a02
+  2026-12-27T12:38:39.879+00:00 [cron-review] automation review of job 2a4727e7-88b8-4fa7-b6f9-2f129cc1161a failed: This agent run is no longer active. Start a new turn to retry.
+
+main + log change, round 12, a01
+  2026-12-27T13:07:33.437+00:00 [cron-review] automation review of job 11c45172-19ad-430d-9853-871596f40e01 failed: This agent run is no longer active. Start a new turn to retry.
+
+main + log change, round 12, a03
+  2026-12-27T13:07:56.871+00:00 [cron-review] automation review of job 6f813faa-73dd-42ec-830f-543a13017d32 failed: This agent run is no longer active. Start a new turn to retry.
+
+main + log change, round 18, a01
+  2026-12-27T13:18:25.251+00:00 [cron-review] automation review of job 11c45172-19ad-430d-9853-871596f40e01 failed: This agent run is no longer active. Start a new turn to retry. | Session transcript changed during context read
+
+main + log change, round 18, a04
+  2026-12-27T13:19:02.507+00:00 [cron-review] automation review of job f2bea6a7-4916-4dcf-a500-06b7213021f0 failed: This agent run is no longer active. Start a new turn to retry.
+
+main + #233744, round 6, a02
+  2026-12-27T13:39:53.652+00:00 [cron-review] automation review of job 2a4727e7-88b8-4fa7-b6f9-2f129cc1161a failed: This agent run is no longer active. Start a new turn to retry. | Session transcript changed during context read
+
+main + #233744, round 6, a04
+  2026-12-27T13:40:22.382+00:00 [cron-review] automation review of job f2bea6a7-4916-4dcf-a500-06b7213021f0 failed: This agent run is no longer active. Start a new turn to retry. | Session transcript changed during context read
+
+main + #233744, round 8, a03
+  2026-12-27T13:47:54.054+00:00 [cron-review] automation review of job 6f813faa-73dd-42ec-830f-543a13017d32 failed: This agent run is no longer active. Start a new turn to retry.
+
+main + #233744, round 9, a04
+  2026-12-27T13:51:47.936+00:00 [cron-review] automation review of job f2bea6a7-4916-4dcf-a500-06b7213021f0 failed: This agent run is no longer active. Start a new turn to retry.
+
+2026.12.21 + trace lines, round 2, a01
+  2026-12-27T12:42:27.804+00:00 [cron-review] automation review of job 11c45172-19ad-430d-9853-871596f40e01 failed: Error: This agent run is no longer active. Start a new turn to retry.
+
+2026.12.21 + trace lines, round 3, a01
+  2026-12-27T12:54:15.093+00:00 [cron-review] automation review of job 11c45172-19ad-430d-9853-871596f40e01 failed: Error: This agent run is no longer active. Start a new turn to retry.
+
+2026.12.21 + trace lines, round 3, a04
+  2026-12-27T12:54:52.142+00:00 [cron-review] automation review of job f2bea6a7-4916-4dcf-a500-06b7213021f0 failed: Error: This agent run is no longer active. Start a new turn to retry.
